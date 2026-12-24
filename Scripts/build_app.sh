@@ -4,10 +4,11 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="AirAMP"
 BUNDLE_ID="dev.airamp.app"
-APP_VERSION="${AIRAMP_VERSION:-1.0.1}"
+APP_VERSION="${AIRAMP_VERSION:-1.0.2}"
 OUT_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$OUT_DIR/$APP_NAME.app"
 BUNDLED_HTTPD="$OUT_DIR/bin/airamp-httpd"
+BUNDLED_PMA="$OUT_DIR/cache/phpmyadmin.tar.gz"
 SIGN_IDENTITY="${AIRAMP_SIGN_IDENTITY:--}"
 
 # Select compatible SDK (macOS 27.2 CLT omits SwiftUIMacros plugin; MacOSX26.5.sdk compiles cleanly everywhere)
@@ -47,6 +48,15 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/airamp-httpd"
 # Generate crisp .icns app icon directly
 swift "$PROJECT_DIR/Scripts/generate_icon.swift" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
+# Pre-bundle latest official phpMyAdmin (all-languages) so /phpMyAdmin works offline out of the box
+if [ ! -f "$BUNDLED_PMA" ]; then
+    mkdir -p "$(dirname "$BUNDLED_PMA")"
+    PMA_VER="$(curl -fsSL https://www.phpmyadmin.net/home_page/version.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || echo "5.2.3")"
+    echo "==> Downloading phpMyAdmin $PMA_VER (all-languages) for bundling..."
+    curl -fsSL "https://files.phpmyadmin.net/phpMyAdmin/$PMA_VER/phpMyAdmin-$PMA_VER-all-languages.tar.gz" -o "$BUNDLED_PMA"
+fi
+cp "$BUNDLED_PMA" "$APP_BUNDLE/Contents/Resources/phpmyadmin.tar.gz"
+
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,7 +81,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key>
     <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>

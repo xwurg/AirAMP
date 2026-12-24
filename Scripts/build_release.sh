@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="AirAMP"
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 ARCH="$(uname -m)"
 OUT_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$OUT_DIR/$APP_NAME.app"

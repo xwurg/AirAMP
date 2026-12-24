@@ -353,7 +353,58 @@ final class DatabaseManager: @unchecked Sendable {
         return res
     }
 
-    // MARK: - phpMyAdmin One-Click Installer
+    // MARK: - phpMyAdmin Bundled & One-Click Installer
+
+    /// Automatically extracts and configures the pre-bundled phpMyAdmin archive inside
+    /// `AirAMP.app/Contents/Resources/phpmyadmin.tar.gz` on first launch (100% offline).
+    @discardableResult
+    func installBundledPhpMyAdminIfNeeded(config: AppConfig) async -> Bool {
+        if isPhpMyAdminInstalled {
+            try? layout.writePhpMyAdminConfig(config: config)
+            return true
+        }
+        guard let bundledArchive = Bundle.main.resourceURL?.appendingPathComponent("phpmyadmin.tar.gz"),
+              FileManager.default.fileExists(atPath: bundledArchive.path) else {
+            return false
+        }
+
+        let fm = FileManager.default
+        let tmpDir = fm.temporaryDirectory
+            .appendingPathComponent("airamp-bundled-pma-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmpDir) }
+
+        do {
+            try layout.ensureDirectories()
+            let extractDir = tmpDir.appendingPathComponent("extract", isDirectory: true)
+            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+
+            let tar = try await ProcessRunner.run(
+                executable: "/usr/bin/tar",
+                arguments: ["-xzf", bundledArchive.path, "-C", extractDir.path]
+            )
+            guard tar.succeeded else {
+                layout.appendAppLog("Bundled phpMyAdmin extraction failed: \(tar.stderr)")
+                return false
+            }
+
+            guard let topFolder = (try? fm.contentsOfDirectory(at: extractDir, includingPropertiesForKeys: [.isDirectoryKey]))?
+                .first(where: { $0.hasDirectoryPath }) else {
+                return false
+            }
+
+            if fm.fileExists(atPath: layout.phpMyAdminDir.path) {
+                try fm.removeItem(at: layout.phpMyAdminDir)
+            }
+            try fm.moveItem(at: topFolder, to: layout.phpMyAdminDir)
+            try layout.writePhpMyAdminConfig(config: config)
+            try? layout.scaffoldDefaultFiles(config: config)
+            layout.appendAppLog("Pre-installed bundled phpMyAdmin at \(layout.phpMyAdminDir.path)")
+            return true
+        } catch {
+            layout.appendAppLog("Bundled phpMyAdmin setup failed: \(error.localizedDescription)")
+            return false
+        }
+    }
 
     func installPhpMyAdmin(
         config: AppConfig,

@@ -29,13 +29,13 @@
 | Feature | MAMP (Free) | MAMP PRO | **AirAMP** |
 | :--- | :---: | :---: | :---: |
 | **License** | Freeware | Commercial | **Open Source (MIT)** |
-| **App Footprint** | ~800 MB+ | ~1 GB+ | **~10 MB native SwiftUI + Apache 2.4** |
+| **App Footprint** | ~800 MB+ | ~1 GB+ | **~19 MB (SwiftUI + Apache 2.4 + phpMyAdmin)** |
 | **PHP Versions** | 2 bundled | Bundled list | **Unlimited (PHP 7.4 – 8.5+ on demand & custom)** |
 | **Simultaneous Per-Site PHP** | — | Yes | **Yes (isolated PHP-FPM Unix sockets)** |
 | **Virtual Hosts (Sites)** | 1 | Unlimited | **Unlimited** |
 | **Local HTTPS / SSL** | — | Yes | **Yes (auto-generated SAN certs)** |
 | **Automatic PHP Patch Updates** | Manual | Manual | **Automatic (preserves `php.ini` & sites)** |
-| **phpMyAdmin** | Included | Included | **One-click install & auto-configured** |
+| **phpMyAdmin** | Included | Included | **Pre-bundled & auto-configured (`/phpMyAdmin/`)** |
 | **Homebrew Required** | No | No | **No** |
 | **macOS UI** | Classic | Classic | **Native macOS 26 Liquid Glass + Menu Bar** |
 
@@ -53,9 +53,9 @@
   - Run **multiple PHP versions simultaneously** across different sites via `mod_proxy_fcgi` + per-version `php-fpm` Unix sockets (with automatic proxy fallback for CLI-only PHP binaries).
   - Full `.htaccess`, `mod_rewrite`, and `CGIPassAuth On` support for Laravel, WordPress, Symfony, and Drupal.
   - One-click `/etc/hosts` sync (`# BEGIN AirAMP` block) and auto-generated local SAN SSL certificates.
-- **Portable MySQL / MariaDB & Auto-Configured phpMyAdmin**
+- **Portable MySQL / MariaDB & Pre-Bundled phpMyAdmin**
   - Auto-detects Homebrew or System MariaDB/MySQL, or downloads & extracts a rootless **portable MySQL 8.4 LTS** instance in one click.
-  - One-click **phpMyAdmin** installer with automatic `config` authentication, `bootstrap` theme, and a built-in PDO-MySQL driver (`DbiPdoMysql.php`) so phpMyAdmin works out of the box even on PHP builds without `mysqli`.
+  - **Pre-bundled phpMyAdmin** (all-languages) served directly at `http://localhost:8888/phpMyAdmin/` with automatic `config` authentication, `bootstrap` theme, and a built-in PDO-MySQL driver (`DbiPdoMysql.php`) so phpMyAdmin works out of the box even on PHP builds without `mysqli`.
 - **Aerial WebStart Dashboard & Live Logs**
   - Built-in WebStart (`/_airamp/`) with live Apache, PHP, and Database status pills, click-to-copy credentials & `.env`, PDO snippet, and searchable PHP extension list.
   - Real-time log viewer for AirAMP, Apache Error/Access, PHP Error, and Database logs.
@@ -91,7 +91,7 @@ open /Applications/AirAMP.app
 
 1. Open **PHP Versions** and click **Install** next to any PHP version(s) you want (e.g. `8.5`, `8.4`, `8.2`, `7.4`).
 2. Click **Start Stack** on the **Dashboard** (default ports: Apache `8888`, HTTPS `8443`, MySQL `8889`).
-3. Click **WebStart** to verify your environment or **Database → Install phpMyAdmin** to manage your databases.
+3. Click **WebStart** to verify your environment or **phpMyAdmin** (`http://localhost:8888/phpMyAdmin/`) to manage your databases.
 
 ---
 

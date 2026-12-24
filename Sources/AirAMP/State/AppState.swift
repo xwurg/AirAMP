@@ -68,6 +68,9 @@ final class AppState: ObservableObject {
 
         Task {
             await checkDocumentRootPermissions()
+            if await databaseManager.installBundledPhpMyAdminIfNeeded(config: config) {
+                isPhpMyAdminInstalled = databaseManager.isPhpMyAdminInstalled
+            }
             await refreshInstalledPHPs()
             await refreshCatalogIfNeeded()
             if config.autoUpdatePHP && !availablePHPUpdates.isEmpty {
@@ -190,6 +193,11 @@ final class AppState: ObservableObject {
         // Proactively probe all document roots from the GUI app process so macOS triggers
         // the native Desktop/Documents/Downloads permission prompt before Apache starts.
         await checkDocumentRootPermissions()
+        if !isPhpMyAdminInstalled {
+            if await databaseManager.installBundledPhpMyAdminIfNeeded(config: config) {
+                isPhpMyAdminInstalled = databaseManager.isPhpMyAdminInstalled
+            }
+        }
 
         do {
             try await apacheManager.start(config: config, installedPHPs: installedPHPs)

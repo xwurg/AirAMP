@@ -22,15 +22,15 @@ AirAMP automatically detects:
 
 ---
 
-## 2. Installing & Opening phpMyAdmin
+## 2. Opening phpMyAdmin (Pre-Bundled)
 
-1. In the **Database** tab, click **Install phpMyAdmin**.
-2. AirAMP downloads the latest official release (phpMyAdmin 5.2.3+), extracts it into `webstart/phpmyadmin/`, and writes a fully configured `config.inc.php`:
+1. **phpMyAdmin (all-languages)** comes **pre-bundled inside `AirAMP.app`** and is automatically extracted into `webstart/phpmyadmin/` on first launch with a fully configured `config.inc.php`:
    - Automatic `config` auth with instant login (`127.0.0.1:<mysqlPort>`, `root` / `<password>`)
    - Auto-generated `blowfish_secret` & writable `TempDir`
    - Clean `bootstrap` theme
    - Built-in **PDO-MySQL driver** (`DbiPdoMysql.php`) so phpMyAdmin runs seamlessly even on StaticPHP builds that bundle `pdo_mysql` without `mysqli` (while still using native `mysqli` automatically when present!).
-3. Click **Open phpMyAdmin** from the Database tab, Dashboard, Menu Bar, or WebStart.
+2. Click **phpMyAdmin** from the Database tab, Dashboard, Menu Bar, or WebStart — or visit `http://localhost:8888/phpMyAdmin/` directly.
+3. You can also click **Reinstall phpMyAdmin** in the **Database** tab anytime to pull a newer release from phpmyadmin.net.
 
 ---
 
