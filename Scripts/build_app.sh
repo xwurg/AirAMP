@@ -1,0 +1,90 @@
+#!/bin/bash
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+APP_NAME="AirAMP"
+BUNDLE_ID="dev.airamp.app"
+OUT_DIR="$PROJECT_DIR/build"
+APP_BUNDLE="$OUT_DIR/$APP_NAME.app"
+
+# Select compatible SDK (macOS 27.2 CLT omits SwiftUIMacros plugin; MacOSX26.5.sdk compiles cleanly everywhere)
+if [ -z "${SDKROOT:-}" ]; then
+    if [ -d "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk" ]; then
+        export SDKROOT="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
+    fi
+fi
+
+echo "==> Building $APP_NAME (release)..."
+cd "$PROJECT_DIR"
+swift build -c release --disable-sandbox
+
+BIN_PATH="$(swift build -c release --disable-sandbox --show-bin-path)/$APP_NAME"
+if [ ! -x "$BIN_PATH" ]; then
+    echo "Error: Built binary not found at $BIN_PATH" >&2
+    exit 1
+fi
+
+echo "==> Creating $APP_BUNDLE..."
+rm -rf "$APP_BUNDLE"
+mkdir -p "$APP_BUNDLE/Contents/MacOS"
+mkdir -p "$APP_BUNDLE/Contents/Resources"
+
+cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+
+# Generate crisp .icns app icon directly
+swift "$PROJECT_DIR/Scripts/generate_icon.swift" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+
+cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>$APP_NAME</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>$BUNDLE_ID</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$APP_NAME</string>
+    <key>CFBundleDisplayName</key>
+    <string>$APP_NAME</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticTermination</key>
+    <false/>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>AirAMP needs access to your Desktop folder so Apache and PHP can serve websites stored there.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>AirAMP needs access to your Documents folder so Apache and PHP can serve websites stored there.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>AirAMP needs access to your Downloads folder so Apache and PHP can serve websites stored there.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>AirAMP needs access to external drives so Apache and PHP can serve websites stored there.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+</dict>
+</plist>
+EOF
+
+echo "==> Ad-hoc code signing $APP_BUNDLE..."
+codesign --force --deep --sign - "$APP_BUNDLE"
+
+echo "==> Done! App bundle ready at: $APP_BUNDLE"
+ls -lh "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
