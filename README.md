@@ -6,7 +6,7 @@
 
 **A lightweight, free, open-source local Apache, PHP & MySQL environment for macOS.**
 
-*Unlimited PHP versions · Simultaneous per-site PHP · Unlimited Virtual Hosts · Local HTTPS · MySQL & phpMyAdmin · ~4 MB native SwiftUI app*
+*Unlimited PHP versions · Simultaneous per-site PHP · Unlimited Virtual Hosts · Local HTTPS · MySQL & phpMyAdmin · Bundled Apache 2.4 · Lightweight native SwiftUI app*
 
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-007AFF?style=flat-square&logo=apple&logoColor=white)](https://github.com/xwurg/AirAMP)
 [![SwiftUI](https://img.shields.io/badge/Built%20with-SwiftUI%20%26%20AppKit-F05138?style=flat-square&logo=swift&logoColor=white)](https://swift.org)
@@ -22,14 +22,14 @@
 
 ## Overview
 
-**AirAMP** is a native SwiftUI local web stack for macOS designed to stay fast, minimal, and free of artificial limits. Built as an open-source alternative to traditional macOS AMP bundles like MAMP, it uses macOS's built-in Apache 2.4 alongside self-contained PHP and MySQL runtimes — keeping everything cleanly isolated inside `~/Library/Application Support/AirAMP`.
+**AirAMP** is a native SwiftUI local web stack for macOS designed to stay fast, minimal, and free of artificial limits. Built as an open-source alternative to traditional macOS AMP bundles like MAMP, it ships with its own self-contained Apache 2.4 binary (so folders on Desktop, Documents, and Downloads work seamlessly with macOS Privacy permissions) alongside on-demand PHP and MySQL runtimes — keeping everything cleanly isolated inside `~/Library/Application Support/AirAMP`.
 
 ### Feature Comparison
 
 | Feature | MAMP (Free) | MAMP PRO | **AirAMP** |
 | :--- | :---: | :---: | :---: |
 | **License** | Freeware | Commercial | **Open Source (MIT)** |
-| **App Footprint** | ~800 MB+ | ~1 GB+ | **~4 MB native SwiftUI** |
+| **App Footprint** | ~800 MB+ | ~1 GB+ | **~10 MB native SwiftUI + Apache 2.4** |
 | **PHP Versions** | 2 bundled | Bundled list | **Unlimited (PHP 7.4 – 8.5+ on demand & custom)** |
 | **Simultaneous Per-Site PHP** | — | Yes | **Yes (isolated PHP-FPM Unix sockets)** |
 | **Virtual Hosts (Sites)** | 1 | Unlimited | **Unlimited** |
@@ -49,7 +49,7 @@
   - Auto-discovers **Homebrew**, **MAMP**, and **System** PHP installations — or register any custom `php` / `php-fpm` binary on disk.
   - Built-in visual & raw **`php.ini` editor** per PHP version with instant Save & Reload.
 - **Unlimited Virtual Hosts & Local HTTPS**
-  - Uses macOS's built-in **Apache 2.4** (`/usr/sbin/httpd`) in a completely isolated config folder (`~/Library/Application Support/AirAMP`) — never modifies `/etc/apache2`.
+  - Ships with a self-contained **Apache 2.4** (`airamp-httpd` with OpenSSL 3.5 & all core modules compiled in) in a completely isolated config folder (`~/Library/Application Support/AirAMP`) — never modifies `/etc/apache2` and works seamlessly with folders on Desktop, Documents, and Downloads.
   - Run **multiple PHP versions simultaneously** across different sites via `mod_proxy_fcgi` + per-version `php-fpm` Unix sockets (with automatic proxy fallback for CLI-only PHP binaries).
   - Full `.htaccess`, `mod_rewrite`, and `CGIPassAuth On` support for Laravel, WordPress, Symfony, and Drupal.
   - One-click `/etc/hosts` sync (`# BEGIN AirAMP` block) and auto-generated local SAN SSL certificates.
@@ -114,7 +114,7 @@ Everything stays cleanly isolated inside `~/Library/Application Support/AirAMP/`
 ```mermaid
 flowchart LR
     UI["AirAMP.app<br/>(SwiftUI + NSStatusItem)"]
-    Apache["macOS Apache 2.4<br/>(/usr/sbin/httpd)"]
+    Apache["Bundled Apache 2.4<br/>(airamp-httpd)"]
     FPM1["PHP-FPM 8.5 Pool<br/>(Unix Socket)"]
     FPM2["PHP-FPM 8.2 Pool<br/>(Unix Socket)"]
     DB["Isolated MySQL / MariaDB<br/>(127.0.0.1:8889)"]

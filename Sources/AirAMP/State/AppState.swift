@@ -67,6 +67,7 @@ final class AppState: ObservableObject {
         startCatalogRefreshTimer()
 
         Task {
+            await checkDocumentRootPermissions()
             await refreshInstalledPHPs()
             await refreshCatalogIfNeeded()
             if config.autoUpdatePHP && !availablePHPUpdates.isEmpty {
@@ -122,10 +123,11 @@ final class AppState: ObservableObject {
     }
 
     var phpMyAdminURL: URL? {
+        let path = isPhpMyAdminInstalled ? "/phpMyAdmin/" : "/_airamp/db.php"
         if config.httpPort == 80 {
-            return URL(string: "http://localhost/_airamp/db.php")
+            return URL(string: "http://localhost\(path)")
         }
-        return URL(string: "http://localhost:\(config.httpPort)/_airamp/db.php")
+        return URL(string: "http://localhost:\(config.httpPort)\(path)")
     }
 
     // MARK: - Persistence
@@ -200,6 +202,48 @@ final class AppState: ObservableObject {
         }
     }
 
+    func setDocumentRoot(_ path: String) async {
+        config.documentRoot = path
+        saveConfig()
+        let allowed = await requestFolderAccess(for: path)
+        if allowed {
+            showToast("Document Root updated")
+        }
+        await restartWebServerIfRunning()
+    }
+
+    @discardableResult
+    func requestFolderAccess(for rawPath: String) async -> Bool {
+        let resolved = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
+        let fm = FileManager.default
+
+        // 1. Touch directory + sample file directly from AirAMP's GUI process so macOS
+        // immediately shows the native Desktop / Documents / Downloads / Removable Volume prompt.
+        let entries = (try? fm.contentsOfDirectory(atPath: resolved)) ?? []
+        let probeCandidates = [".htaccess", "index.php", "index.html", "index.htm"] + entries.prefix(5)
+        for name in probeCandidates {
+            let candidate = (resolved as NSString).appendingPathComponent(name)
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: candidate, isDirectory: &isDir), !isDir.boolValue {
+                _ = try? Data(contentsOf: URL(fileURLWithPath: candidate), options: .mappedIfSafe).prefix(64)
+                break
+            }
+        }
+
+        // 2. Verify a child process (just like bundled airamp-httpd / php-fpm) can read the folder.
+        if let res = try? await ProcessRunner.run(executable: "/bin/ls", arguments: ["-A", resolved]),
+           !res.succeeded {
+            blockedPermissionPath = resolved
+            layout.appendAppLog("macOS Privacy (TCC) blocked child access to \(resolved): \(res.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+            return false
+        }
+
+        if blockedPermissionPath == resolved {
+            blockedPermissionPath = nil
+        }
+        return true
+    }
+
     func checkDocumentRootPermissions() async {
         var paths = [config.documentRoot]
         for site in config.virtualHosts where site.isEnabled {
@@ -208,14 +252,8 @@ final class AppState: ObservableObject {
         blockedPermissionPath = nil
 
         for rawPath in paths {
-            let resolved = URL(fileURLWithPath: rawPath).resolvingSymlinksInPath().path
-            // 1. Touch from GUI process (triggers macOS TCC prompt if needed)
-            _ = try? FileManager.default.contentsOfDirectory(atPath: resolved)
-            // 2. Verify a child process (like Apache /usr/sbin/httpd) can actually read it
-            if let res = try? await ProcessRunner.run(executable: "/bin/ls", arguments: ["-A", resolved]),
-               !res.succeeded {
-                blockedPermissionPath = resolved
-                layout.appendAppLog("macOS Privacy (TCC) blocked child access to \(resolved): \(res.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+            let ok = await requestFolderAccess(for: rawPath)
+            if !ok {
                 return
             }
         }
@@ -483,6 +521,7 @@ final class AppState: ObservableObject {
             config.virtualHosts.append(site)
         }
         saveConfig()
+        _ = await requestFolderAccess(for: site.documentRoot)
         await restartWebServerIfRunning()
     }
 

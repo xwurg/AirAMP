@@ -200,12 +200,25 @@ struct DashboardView: View {
                     .lineLimit(3)
             }
             Spacer()
-            Button("Privacy Settings…") {
-                appState.openPrivacySettings()
+            HStack(spacing: 8) {
+                Button("Re-check") {
+                    Task {
+                        await appState.checkDocumentRootPermissions()
+                        if appState.blockedPermissionPath == nil {
+                            await appState.restartWebServerIfRunning()
+                        }
+                    }
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+
+                Button("Privacy Settings…") {
+                    appState.openPrivacySettings()
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(.orange)
             }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.capsule)
-            .tint(.orange)
         }
         .padding(18)
         .aerialSurface(cornerRadius: 20, tint: .orange)
@@ -307,7 +320,7 @@ struct DashboardView: View {
                 .disabled(appState.webState == .starting || appState.webState == .stopping)
             }
 
-            Text("Built-in macOS Apache 2.4 with isolated multi-PHP FPM routing")
+            Text("Bundled Apache 2.4 with isolated multi-PHP FPM routing")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -454,9 +467,7 @@ struct DashboardView: View {
         panel.directoryURL = URL(fileURLWithPath: appState.config.documentRoot)
         panel.prompt = "Select Document Root"
         if panel.runModal() == .OK, let url = panel.url {
-            appState.config.documentRoot = url.path
-            appState.saveConfig()
-            Task { await appState.restartWebServerIfRunning() }
+            Task { await appState.setDocumentRoot(url.path) }
         }
     }
 }

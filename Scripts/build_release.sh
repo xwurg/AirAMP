@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="AirAMP"
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.0.1}"
 ARCH="$(uname -m)"
 OUT_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$OUT_DIR/$APP_NAME.app"
@@ -12,7 +12,7 @@ ZIP_PATH="$OUT_DIR/$ZIP_NAME"
 SHA_PATH="$ZIP_PATH.sha256"
 
 # 1. Build the release .app bundle
-"$PROJECT_DIR/Scripts/build_app.sh"
+AIRAMP_VERSION="$VERSION" "$PROJECT_DIR/Scripts/build_app.sh"
 
 # 2. Package with ditto so macOS bundle metadata, symlinks & code signature stay intact
 rm -f "$ZIP_PATH" "$SHA_PATH"

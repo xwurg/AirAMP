@@ -201,6 +201,23 @@ struct AirAMPTests {
             syntax.succeeded,
             "Expected macOS /usr/sbin/httpd -t to pass. stderr: \(syntax.stderr) stdout: \(syntax.stdout)"
         )
+
+        // Also verify static bundled httpd config omits LoadModule lines cleanly
+        let staticConf = ApacheManager.generateHttpdConfig(
+            config: config,
+            layout: layout,
+            defaultPHP: php84,
+            phpByID: [php84.id: php84, php74.id: php74],
+            fpmSocketByVersionID: [php84.id: layout.phpFPMSocket(forVersionID: php84.id).path],
+            cliFallbackPortByHostKey: [config.virtualHosts[1].id.uuidString: 19100],
+            sslEnabled: true,
+            loadDynamicModules: false
+        )
+        #expect(!staticConf.contains("LoadModule "))
+        #expect(staticConf.contains("Alias /phpMyAdmin"))
+        #expect(staticConf.contains("Alias /phpmyadmin"))
+        #expect(staticConf.contains("SSLSessionCache"))
+        #expect(staticConf.contains("AllowOverride All"))
     }
 
     @Test("Parses MySQL macOS DMG and TAR download URLs preferring 8.4 LTS")

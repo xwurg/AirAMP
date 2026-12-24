@@ -48,6 +48,6 @@ Move `AirAMP.app` into `/Applications` and launch it.
 | Apache HTTPS | `localhost` | `8443` | Auto-generated local SSL cert |
 | MySQL / MariaDB | `127.0.0.1` | `8889` | `root` / `root` |
 | WebStart | `localhost` | `8888` | `http://localhost:8888/_airamp/` |
-| phpMyAdmin | `localhost` | `8888` | `http://localhost:8888/_airamp/phpmyadmin/` |
+| phpMyAdmin | `localhost` | `8888` | `http://localhost:8888/phpMyAdmin/` |
 
 You can switch between **MAMP Defaults (8888 / 8889)** and **Dev Ports (8080 / 3306)** in one click from **Dashboard → Port Presets** or customize any port in **Settings**.

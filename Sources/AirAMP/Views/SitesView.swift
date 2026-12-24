@@ -266,6 +266,7 @@ private struct SiteEditorSheet: View {
                         panel.allowsMultipleSelection = false
                         if panel.runModal() == .OK, let url = panel.url {
                             documentRoot = url.path
+                            _ = try? FileManager.default.contentsOfDirectory(atPath: url.path)
                         }
                     }
                     .buttonStyle(.glass)

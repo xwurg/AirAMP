@@ -4,8 +4,11 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="AirAMP"
 BUNDLE_ID="dev.airamp.app"
+APP_VERSION="${AIRAMP_VERSION:-1.0.1}"
 OUT_DIR="$PROJECT_DIR/build"
 APP_BUNDLE="$OUT_DIR/$APP_NAME.app"
+BUNDLED_HTTPD="$OUT_DIR/bin/airamp-httpd"
+SIGN_IDENTITY="${AIRAMP_SIGN_IDENTITY:--}"
 
 # Select compatible SDK (macOS 27.2 CLT omits SwiftUIMacros plugin; MacOSX26.5.sdk compiles cleanly everywhere)
 if [ -z "${SDKROOT:-}" ]; then
@@ -32,6 +35,15 @@ mkdir -p "$APP_BUNDLE/Contents/Resources"
 cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
+# Build & bundle self-contained Apache 2.4 (airamp-httpd) so Apache legitimately inherits
+# AirAMP.app's macOS TCC folder permissions (Desktop, Documents, Downloads, External Drives)
+if [ ! -x "$BUNDLED_HTTPD" ]; then
+    echo "==> Building bundled self-contained Apache 2.4..."
+    "$PROJECT_DIR/Scripts/build_apache.sh" "$BUNDLED_HTTPD"
+fi
+cp "$BUNDLED_HTTPD" "$APP_BUNDLE/Contents/MacOS/airamp-httpd"
+chmod +x "$APP_BUNDLE/Contents/MacOS/airamp-httpd"
+
 # Generate crisp .icns app icon directly
 swift "$PROJECT_DIR/Scripts/generate_icon.swift" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
@@ -57,9 +69,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
@@ -83,8 +95,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-echo "==> Ad-hoc code signing $APP_BUNDLE..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+echo "==> Code signing $APP_BUNDLE (identity: $SIGN_IDENTITY)..."
+codesign --force --sign "$SIGN_IDENTITY" "$APP_BUNDLE/Contents/MacOS/airamp-httpd"
+codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
 echo "==> Done! App bundle ready at: $APP_BUNDLE"
-ls -lh "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+ls -lh "$APP_BUNDLE/Contents/MacOS/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/airamp-httpd"

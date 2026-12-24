@@ -43,8 +43,35 @@ final class ApacheManager: @unchecked Sendable {
     private var activeSockets: [String] = []
     private var lastGeneratedCertDomains: Set<String> = []
 
-    static let httpdBinary = "/usr/sbin/httpd"
+    static let systemHttpdBinary = "/usr/sbin/httpd"
     static let modulesDir = "/usr/libexec/apache2"
+
+    /// Resolves the Apache binary to run.
+    /// Strongly prefers AirAMP's bundled self-contained Apache 2.4 (`airamp-httpd`),
+    /// which legitimately inherits AirAMP.app's macOS TCC folder permissions (Desktop,
+    /// Documents, Downloads, External Drives). Apple's `/usr/sbin/httpd` carries the
+    /// `com.apple.private.responsibility.set-to-self.at-launch` entitlement, which
+    /// detaches it from GUI app TCC grants and causes 403 Forbidden on Desktop/Documents.
+    static func resolveHttpdBinary() -> (path: String, isStaticBundled: Bool) {
+        let fm = FileManager.default
+        if let macOSDir = Bundle.main.executableURL?.deletingLastPathComponent() {
+            let bundled = macOSDir.appendingPathComponent("airamp-httpd").path
+            if fm.isExecutableFile(atPath: bundled) {
+                return (bundled, true)
+            }
+        }
+        if let resourceDir = Bundle.main.resourceURL {
+            let bundled = resourceDir.appendingPathComponent("airamp-httpd").path
+            if fm.isExecutableFile(atPath: bundled) {
+                return (bundled, true)
+            }
+        }
+        return (systemHttpdBinary, false)
+    }
+
+    static var httpdBinary: String {
+        resolveHttpdBinary().path
+    }
 
     init(layout: DirectoryLayout, phpManager: PHPManager) {
         self.layout = layout
@@ -65,7 +92,8 @@ final class ApacheManager: @unchecked Sendable {
     // MARK: - Start / Stop
 
     func start(config: AppConfig, installedPHPs: [InstalledPHPVersion]) async throws {
-        guard FileManager.default.isExecutableFile(atPath: Self.httpdBinary) else {
+        let resolvedHttpd = Self.resolveHttpdBinary()
+        guard FileManager.default.isExecutableFile(atPath: resolvedHttpd.path) else {
             throw ApacheManagerError.httpdNotFound
         }
 
@@ -152,13 +180,14 @@ final class ApacheManager: @unchecked Sendable {
             phpByID: phpByID,
             fpmSocketByVersionID: socketByVersionID,
             cliFallbackPortByHostKey: cliFallbackPorts,
-            sslEnabled: sslReady
+            sslEnabled: sslReady,
+            loadDynamicModules: !resolvedHttpd.isStaticBundled
         )
         try confContent.write(to: layout.httpdConf, atomically: true, encoding: .utf8)
 
         // 4. Validate Apache config syntax before launch
         let syntax = try await ProcessRunner.run(
-            executable: Self.httpdBinary,
+            executable: resolvedHttpd.path,
             arguments: ["-t", "-f", layout.httpdConf.path]
         )
         guard syntax.succeeded else {
@@ -168,7 +197,7 @@ final class ApacheManager: @unchecked Sendable {
 
         // 5. Launch Apache in foreground mode managed by AirAMP
         let proc = try ProcessRunner.spawnDaemon(
-            executable: Self.httpdBinary,
+            executable: resolvedHttpd.path,
             arguments: ["-f", layout.httpdConf.path, "-D", "FOREGROUND"],
             logFile: layout.apacheErrorLogFile
         )
@@ -417,7 +446,8 @@ final class ApacheManager: @unchecked Sendable {
         phpByID: [String: InstalledPHPVersion],
         fpmSocketByVersionID: [String: String],
         cliFallbackPortByHostKey: [String: Int],
-        sslEnabled: Bool
+        sslEnabled: Bool,
+        loadDynamicModules: Bool = true
     ) -> String {
         let listenPorts = collectListenPorts(config: config)
         let listenDirectives = listenPorts.map { "Listen \($0)" }.joined(separator: "\n")
@@ -426,12 +456,42 @@ final class ApacheManager: @unchecked Sendable {
             ? "/private/etc/apache2/mime.types"
             : "/etc/apache2/mime.types"
 
-        let sslModules = sslEnabled ? """
-        LoadModule ssl_module \(modulesDir)/mod_ssl.so
-        LoadModule socache_shmcb_module \(modulesDir)/mod_socache_shmcb.so
-        SSLSessionCache "shmcb:\(layout.runDir.path)/ssl_scache(512000)"
-        SSLSessionCacheTimeout 300
-        """ : ""
+        let sslConfig: String
+        if sslEnabled {
+            let sslLoads = loadDynamicModules ? """
+            LoadModule ssl_module \(modulesDir)/mod_ssl.so
+            LoadModule socache_shmcb_module \(modulesDir)/mod_socache_shmcb.so
+            """ : ""
+            sslConfig = """
+            \(sslLoads)
+            SSLSessionCache "shmcb:\(layout.runDir.path)/ssl_scache(512000)"
+            SSLSessionCacheTimeout 300
+            """
+        } else {
+            sslConfig = ""
+        }
+
+        let coreModuleLoads = loadDynamicModules ? """
+        LoadModule mpm_event_module \(modulesDir)/mod_mpm_event.so
+        LoadModule unixd_module \(modulesDir)/mod_unixd.so
+        LoadModule slotmem_shm_module \(modulesDir)/mod_slotmem_shm.so
+        LoadModule authn_core_module \(modulesDir)/mod_authn_core.so
+        LoadModule authz_core_module \(modulesDir)/mod_authz_core.so
+        LoadModule authz_host_module \(modulesDir)/mod_authz_host.so
+        LoadModule access_compat_module \(modulesDir)/mod_access_compat.so
+        LoadModule log_config_module \(modulesDir)/mod_log_config.so
+        LoadModule env_module \(modulesDir)/mod_env.so
+        LoadModule headers_module \(modulesDir)/mod_headers.so
+        LoadModule setenvif_module \(modulesDir)/mod_setenvif.so
+        LoadModule mime_module \(modulesDir)/mod_mime.so
+        LoadModule autoindex_module \(modulesDir)/mod_autoindex.so
+        LoadModule dir_module \(modulesDir)/mod_dir.so
+        LoadModule alias_module \(modulesDir)/mod_alias.so
+        LoadModule rewrite_module \(modulesDir)/mod_rewrite.so
+        LoadModule proxy_module \(modulesDir)/mod_proxy.so
+        LoadModule proxy_fcgi_module \(modulesDir)/mod_proxy_fcgi.so
+        LoadModule proxy_http_module \(modulesDir)/mod_proxy_http.so
+        """ : "# Using bundled static Apache 2.4 (modules compiled in)"
 
         func phpHandlerBlock(forHostKey hostKey: String, resolvedPHP: InstalledPHPVersion?) -> String {
             guard let resolvedPHP else { return "    # No PHP version configured" }
@@ -454,6 +514,13 @@ final class ApacheManager: @unchecked Sendable {
         let defaultHandler = phpHandlerBlock(forHostKey: "default", resolvedPHP: defaultPHP)
 
         let webStartAlias = """
+            Alias /phpMyAdmin "\(layout.phpMyAdminDir.path)"
+            Alias /phpmyadmin "\(layout.phpMyAdminDir.path)"
+            <Directory "\(layout.phpMyAdminDir.path)">
+                Options Indexes FollowSymLinks
+                AllowOverride All
+                Require all granted
+            </Directory>
             Alias /_airamp "\(layout.webStartDir.path)"
             <Directory "\(layout.webStartDir.path)">
                 Options Indexes FollowSymLinks
@@ -561,26 +628,8 @@ final class ApacheManager: @unchecked Sendable {
 
         \(listenDirectives)
 
-        LoadModule mpm_event_module \(modulesDir)/mod_mpm_event.so
-        LoadModule unixd_module \(modulesDir)/mod_unixd.so
-        LoadModule slotmem_shm_module \(modulesDir)/mod_slotmem_shm.so
-        LoadModule authn_core_module \(modulesDir)/mod_authn_core.so
-        LoadModule authz_core_module \(modulesDir)/mod_authz_core.so
-        LoadModule authz_host_module \(modulesDir)/mod_authz_host.so
-        LoadModule access_compat_module \(modulesDir)/mod_access_compat.so
-        LoadModule log_config_module \(modulesDir)/mod_log_config.so
-        LoadModule env_module \(modulesDir)/mod_env.so
-        LoadModule headers_module \(modulesDir)/mod_headers.so
-        LoadModule setenvif_module \(modulesDir)/mod_setenvif.so
-        LoadModule mime_module \(modulesDir)/mod_mime.so
-        LoadModule autoindex_module \(modulesDir)/mod_autoindex.so
-        LoadModule dir_module \(modulesDir)/mod_dir.so
-        LoadModule alias_module \(modulesDir)/mod_alias.so
-        LoadModule rewrite_module \(modulesDir)/mod_rewrite.so
-        LoadModule proxy_module \(modulesDir)/mod_proxy.so
-        LoadModule proxy_fcgi_module \(modulesDir)/mod_proxy_fcgi.so
-        LoadModule proxy_http_module \(modulesDir)/mod_proxy_http.so
-        \(sslModules)
+        \(coreModuleLoads)
+        \(sslConfig)
 
         ErrorLog "\(layout.apacheErrorLogFile.path)"
         LogLevel warn
